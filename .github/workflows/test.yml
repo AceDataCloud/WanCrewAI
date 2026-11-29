@@ -1,0 +1,32 @@
+name: Test and build
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.10', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --group dev
+      - run: uv run ruff check . && uv run ruff format --check .
+      - run: uv build
+      - run: uv run twine check --strict dist/*
+      - name: Test the wheel in a clean CrewAI environment
+        run: |
+          uv venv /tmp/crewai-tool-wheel --python ${{ matrix.python }}
+          uv pip install --python /tmp/crewai-tool-wheel/bin/python dist/*.whl pytest pytest-socket
+          uv pip check --python /tmp/crewai-tool-wheel/bin/python
+          /tmp/crewai-tool-wheel/bin/python -m pytest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distributions-${{ matrix.python }}
+          path: dist/*
